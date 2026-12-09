@@ -22,6 +22,7 @@ interface BankAccount {
   name: string;
   institution?: string | null;
   isActive: boolean;
+  kind?: string;
 }
 
 function parseToInput(value: number | null | undefined): string {
@@ -58,7 +59,10 @@ function FechamentoContent() {
         }
 
         if (accountsRes.ok) {
-          loadedAccounts = (await accountsRes.json()) as BankAccount[];
+          // Benefício tem saldo próprio e não entra no saldo bancário levado ao mês seguinte.
+          loadedAccounts = ((await accountsRes.json()) as BankAccount[]).filter(
+            (account) => account.kind !== "BENEFICIO"
+          );
         }
 
         if (cancelled) return;

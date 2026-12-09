@@ -16,6 +16,12 @@ interface BankAccount {
   id: string;
   name: string;
   institution?: string | null;
+  kind?: string;
+}
+
+function accountLabel(a: BankAccount): string {
+  const base = a.institution ? `${a.name} (${a.institution})` : a.name;
+  return a.kind === "BENEFICIO" ? `${base} — benefício` : base;
 }
 
 interface CreditCard {
@@ -52,7 +58,7 @@ const TYPES = [
 ];
 
 const SOURCES: { value: TransactionSource; label: string }[] = [
-  { value: "CONTA_CORRENTE", label: "Conta Corrente (sai direto)" },
+  { value: "CONTA_CORRENTE", label: "Conta ou cartão de benefício (sai direto)" },
   { value: "CARTAO_CREDITO", label: "Cartão de Crédito" },
   { value: "DINHEIRO", label: "Dinheiro" },
 ];
@@ -155,13 +161,16 @@ export function AddTransactionModal({
           ? transactionToEdit.amountRealizado
           : transactionToEdit.amountPrevisto;
       setAmount(val.toFixed(2).replace(".", ","));
+      // RECORRENTE comum fica gravado como 1/1: só é contador quando o total passa de 1.
+      const semContador =
+        transactionToEdit.type === "RECORRENTE" && (transactionToEdit.installmentTotal ?? 1) <= 1;
       setInstallmentCurrent(
-        transactionToEdit.installmentCurrent != null
+        !semContador && transactionToEdit.installmentCurrent != null
           ? String(transactionToEdit.installmentCurrent)
           : ""
       );
       setInstallmentTotal(
-        transactionToEdit.installmentTotal != null
+        !semContador && transactionToEdit.installmentTotal != null
           ? String(transactionToEdit.installmentTotal)
           : ""
       );
@@ -204,7 +213,7 @@ export function AddTransactionModal({
       return;
     }
     if (!isReceita && source === "CONTA_CORRENTE" && !bankAccountId) {
-      setError("Selecione a conta corrente.");
+      setError("Selecione a conta.");
       return;
     }
     if (!isReceita && source === "CARTAO_CREDITO" && !creditCardId) {
@@ -240,7 +249,8 @@ export function AddTransactionModal({
             amountRealizado: val,
             amountReembolso: source === "CARTAO_CREDITO" && amountReembolso.trim() ? parseCurrencyBR(amountReembolso) || null : null,
           };
-      if (!isReceita && type === "PARCELADO") {
+      // RECORRENTE com contador = financiamento (ex.: 3/420); o contador é opcional.
+      if (!isReceita && (type === "PARCELADO" || type === "RECORRENTE")) {
         const cur = parseInt(installmentCurrent, 10);
         const tot = parseInt(installmentTotal, 10);
         if (!isNaN(cur) && !isNaN(tot)) {
@@ -343,7 +353,7 @@ export function AddTransactionModal({
               >
                 {bankAccountsList.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.institution ? `${a.name} (${a.institution})` : a.name}
+                    {accountLabel(a)}
                   </option>
                 ))}
               </select>
@@ -374,7 +384,7 @@ export function AddTransactionModal({
 
           {!isReceita && source === "CONTA_CORRENTE" && (
             <div>
-              <label className="block label-style mb-1">Conta corrente</label>
+              <label className="block label-style mb-1">Conta</label>
               <select
                 value={bankAccountId}
                 onChange={(e) => setBankAccountId(e.target.value)}
@@ -384,7 +394,7 @@ export function AddTransactionModal({
                 <option value="">Selecione a conta</option>
                 {bankAccountsList.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.institution ? `${a.name} (${a.institution})` : a.name}
+                    {accountLabel(a)}
                   </option>
                 ))}
               </select>
@@ -461,8 +471,13 @@ export function AddTransactionModal({
               />
             </div>
           )}
-          {type === "PARCELADO" && (
+          {!isReceita && (type === "PARCELADO" || type === "RECORRENTE") && (
             <div className="grid grid-cols-2 gap-3">
+              {type === "RECORRENTE" && (
+                <p className="col-span-2 text-xs text-muted-foreground -mb-1">
+                  Financiamento? Informe as parcelas para o contador avançar a cada mês (opcional).
+                </p>
+              )}
               <div>
                 <label className="block label-style mb-1">Parcela atual</label>
                 <input

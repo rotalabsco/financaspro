@@ -3,6 +3,7 @@
  * (`MonthStatus.FECHADO`, `TransactionType.RECORRENTE`...). Os valores saem do schema.
  */
 import {
+  bankAccountKind,
   categoryDefaultType,
   categorySystemRole,
   investmentAssetType,
@@ -38,3 +39,6 @@ export type CategorySystemRole = (typeof categorySystemRole.enumValues)[number];
 
 export const CategoryDefaultType = toEnum(categoryDefaultType.enumValues);
 export type CategoryDefaultType = (typeof categoryDefaultType.enumValues)[number];
+
+export const BankAccountKind = toEnum(bankAccountKind.enumValues);
+export type BankAccountKind = (typeof bankAccountKind.enumValues)[number];

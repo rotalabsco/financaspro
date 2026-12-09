@@ -51,7 +51,7 @@ export async function GET(
         amountPrevisto: Number(t.amountPrevisto),
         amountRealizado: t.amountRealizado != null ? Number(t.amountRealizado) : null,
         amountReembolso: t.amountReembolso != null ? Number(t.amountReembolso) : null,
-        bankAccount: t.bankAccount ? { id: t.bankAccount.id, name: t.bankAccount.name } : null,
+        bankAccount: t.bankAccount ? { id: t.bankAccount.id, name: t.bankAccount.name, kind: t.bankAccount.kind } : null,
         creditCard: t.creditCard ? { id: t.creditCard.id, name: t.creditCard.name } : null,
         investment: t.investment
           ? { id: t.investment.id, name: t.investment.name, ticker: t.investment.ticker }

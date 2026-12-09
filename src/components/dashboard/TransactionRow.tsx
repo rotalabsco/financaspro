@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarPlus, ExternalLink } from "lucide-react";
 import { CategoryBadge } from "@/components/ui/CategoryBadge";
 import { parseCurrencyBR } from "@/lib/currency";
+import { isBenefitAccount } from "@/lib/benefit";
 import type { TransactionWithCategory, TransactionSource } from "@/lib/types";
 
 export type TransactionStatus = "nao_lancado" | "parcial" | "conciliado";
@@ -19,6 +20,8 @@ interface TransactionRowProps {
   onEditRealizado: (id: string, value: number | null) => void;
   onEditReembolso?: (id: string, value: number | null) => void;
   onAntecipar?: (transaction: TransactionWithCategory) => void;
+  /** Financiamento (recorrente com contador): amortização extra */
+  onAmortizar?: (transaction: TransactionWithCategory) => void;
   onConciliar?: (id: string) => void;
   onDesconciliar?: (id: string) => void;
   onDelete?: (id: string) => void;
@@ -65,6 +68,7 @@ export function TransactionRow({
   onEditRealizado,
   onEditReembolso,
   onAntecipar,
+  onAmortizar,
   onEdit,
   onEditInvestmentDate,
   onConciliar,
@@ -89,10 +93,15 @@ export function TransactionRow({
   const categoryName = transaction.category.name;
   const categoryColor = transaction.category.color;
   const status = getStatus(amountRealizado, isConciliado ?? false);
+  // RECORRENTE comum fica gravado como 1/1: só mostra contador quando é financiamento.
+  const isFinanciamento =
+    transaction.type === "RECORRENTE" && installmentCurrent != null && installmentTotal != null && installmentTotal > 1;
   const installmentInfo =
-    installmentCurrent != null && installmentTotal != null
+    installmentCurrent != null && installmentTotal != null && (transaction.type !== "RECORRENTE" || isFinanciamento)
       ? `${installmentCurrent}/${installmentTotal}`
       : undefined;
+  const isBeneficio = isBenefitAccount(transaction.bankAccount);
+  const isAmortizavel = isFinanciamento && !isReceita && installmentCurrent! < installmentTotal!;
   const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     if (!onEditRealizado) return;
     const raw = e.target.value.trim();
@@ -133,9 +142,15 @@ export function TransactionRow({
               </span>
             )}
             <span
-              className="text-[10px] px-1.5 py-0.5 rounded bg-[hsl(var(--surface-hover))] text-muted-foreground"
+              className={`text-[10px] px-1.5 py-0.5 rounded ${
+                isBeneficio
+                  ? "bg-amber-200 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300"
+                  : "bg-[hsl(var(--surface-hover))] text-muted-foreground"
+              }`}
               title={
-                transaction.source === "CARTAO_CREDITO" && transaction.creditCard
+                isBeneficio
+                  ? `Benefício: ${transaction.bankAccount!.name}`
+                  : transaction.source === "CARTAO_CREDITO" && transaction.creditCard
                   ? `Cartão: ${transaction.creditCard.name}`
                   : transaction.source === "CARTAO_CREDITO"
                     ? "Cartão de Crédito"
@@ -146,7 +161,9 @@ export function TransactionRow({
                         : "Conta Corrente"
               }
             >
-              {transaction.source === "CARTAO_CREDITO" && transaction.creditCard
+              {isBeneficio
+                ? transaction.bankAccount!.name
+                : transaction.source === "CARTAO_CREDITO" && transaction.creditCard
                 ? transaction.creditCard.name
                 : SOURCE_LABELS[(transaction.source as TransactionSource) ?? "CONTA_CORRENTE"]}
             </span>
@@ -244,6 +261,19 @@ export function TransactionRow({
               title="Antecipar parcelas"
             >
               Antecipar
+            </button>
+          )}
+          {onAmortizar && isAmortizavel && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAmortizar(transaction);
+              }}
+              className="text-xs px-2 py-0.5 rounded border border-blue-500/50 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10"
+              title="Amortização extra: paga um valor e elimina parcelas do fim"
+            >
+              Amortizar
             </button>
           )}
         </div>

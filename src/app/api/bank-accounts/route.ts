@@ -6,7 +6,9 @@ import { z } from "zod";
 
 const createBankAccountSchema = z.object({
   name: z.string().min(1).max(100),
-  institution: z.string().max(100).optional(),
+  institution: z.string().max(100).optional().nullable(),
+  kind: z.enum(["CORRENTE", "BENEFICIO"]).optional(),
+  initialBalance: z.number().min(0).max(9_999_999).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -44,7 +46,9 @@ export async function POST(request: NextRequest) {
       .insert(bankAccounts)
       .values({
         name: parsed.data.name.trim(),
-        institution: parsed.data.institution?.trim() ?? null,
+        institution: parsed.data.institution?.trim() || null,
+        kind: parsed.data.kind ?? "CORRENTE",
+        initialBalance: parsed.data.kind === "BENEFICIO" ? parsed.data.initialBalance ?? 0 : 0,
         sortOrder: total,
       })
       .returning();
