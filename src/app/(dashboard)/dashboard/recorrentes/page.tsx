@@ -27,6 +27,14 @@ interface RecurringSeries {
   lastMonth: string;
   lastAmount: number;
   sampleTransactionId: string;
+  installmentCurrent: number | null;
+  installmentTotal: number | null;
+  amortization: {
+    count: number;
+    totalAmount: number;
+    installmentsRemoved: number;
+    estimatedSavings: number;
+  } | null;
 }
 
 function formatMonthKey(key: string): string {
@@ -110,7 +118,8 @@ export default function RecorrentesPage() {
               Receitas
             </Link>
             . A série aparece em todos os meses já criados e nos que forem criados depois; ao alterar
-            o valor em um mês, os próximos usam o novo valor. Encerrar remove a série a partir do mês
+            o valor em um mês, os próximos usam o novo valor. Financiamentos (recorrentes com contador de
+            parcelas) aceitam amortização extra pelo botão Amortizar no lançamento do mês. Encerrar remove a série a partir do mês
             escolhido e impede que ela volte.
           </p>
         </div>
@@ -150,6 +159,23 @@ export default function RecorrentesPage() {
                   <tr key={s.recurrenceGroupId} className="border-b border-border/50">
                     <td className="py-3 px-4">
                       <span className="text-foreground">{s.description}</span>
+                      {s.installmentTotal != null && (
+                        <span className="ml-2 text-xs text-muted-foreground font-mono-nums">
+                          {s.installmentCurrent}/{s.installmentTotal}
+                        </span>
+                      )}
+                      {s.amortization && (
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {s.amortization.count} amortização(ões): {formatCurrency(s.amortization.totalAmount)} pagos ·{" "}
+                          {s.amortization.installmentsRemoved} parcela(s) eliminada(s)
+                          {s.amortization.estimatedSavings > 0 && (
+                            <>
+                              {" "}· economia estimada{" "}
+                              <span className="text-green-400">{formatCurrency(s.amortization.estimatedSavings)}</span>
+                            </>
+                          )}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <span

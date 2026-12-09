@@ -72,7 +72,7 @@ export async function GET(
     });
     return NextResponse.json(transactions.map((t) => ({
       ...serializeTransaction(t),
-      bankAccount: t.bankAccount ? { id: t.bankAccount.id, name: t.bankAccount.name } : null,
+      bankAccount: t.bankAccount ? { id: t.bankAccount.id, name: t.bankAccount.name, kind: t.bankAccount.kind } : null,
       creditCard: t.creditCard ? { id: t.creditCard.id, name: t.creditCard.name } : null,
     })));
   } catch (error) {

@@ -13,7 +13,7 @@ function monthBefore(year: number, month: number): SQL {
 function monthAfter(year: number, month: number): SQL {
   return or(gt(months.year, year), and(eq(months.year, year), gt(months.month, month)))!;
 }
-function monthFrom(year: number, month: number): SQL {
+export function monthFrom(year: number, month: number): SQL {
   return or(gt(months.year, year), and(eq(months.year, year), gte(months.month, month)))!;
 }
 
@@ -484,4 +484,31 @@ export async function propagateRecurringAmountForward(
     count += 1;
   }
   return count;
+}
+
+/**
+ * Leva o total de parcelas (contador de financiamento) aos meses futuros da série.
+ * Usado quando o total é corrigido à mão num mês.
+ */
+export async function propagateInstallmentTotalForward(
+  db: DbOrTx,
+  opts: { groupId: string; fromYear: number; fromMonth: number; total: number }
+): Promise<number> {
+  const future = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .innerJoin(months, eq(months.id, transactions.monthId))
+    .where(
+      and(
+        eq(transactions.recurrenceGroupId, opts.groupId),
+        eq(transactions.type, "RECORRENTE"),
+        monthAfter(opts.fromYear, opts.fromMonth)
+      )
+    );
+  if (future.length === 0) return 0;
+  await db
+    .update(transactions)
+    .set({ installmentTotal: opts.total })
+    .where(inArray(transactions.id, future.map((f) => f.id)));
+  return future.length;
 }

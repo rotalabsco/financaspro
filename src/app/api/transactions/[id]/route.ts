@@ -7,8 +7,10 @@ import {
   effectiveRecurringAmount,
   endRecurrenceSeries,
   monthKey,
+  propagateInstallmentTotalForward,
   propagateRecurringAmountForward,
 } from "@/lib/recurring-transactions";
+import { revertAmortizationOf } from "@/lib/amortization";
 import { todayDateOnly } from "@/lib/dates";
 
 const updateTransactionSchema = z.object({
@@ -168,6 +170,21 @@ export async function PATCH(
       });
     }
 
+    // Total de parcelas corrigido à mão num financiamento recorrente vale dali em diante.
+    if (
+      parsed.data.installmentTotal !== undefined &&
+      transaction.type === "RECORRENTE" &&
+      transaction.recurrenceGroupId &&
+      parsed.data.installmentTotal > 1
+    ) {
+      await propagateInstallmentTotalForward(db, {
+        groupId: transaction.recurrenceGroupId,
+        fromYear: transaction.month.year,
+        fromMonth: transaction.month.month,
+        total: parsed.data.installmentTotal,
+      });
+    }
+
     if (existing.investmentOperationId) {
       const opUpdate: { date?: Date; quantity?: number; total?: number } = {};
       if (parsed.data.transactionDate !== undefined && transaction.transactionDate) {
@@ -195,7 +212,7 @@ export async function PATCH(
     return NextResponse.json({
       ...serializeTransaction(transaction),
       bankAccount: transaction.bankAccount
-        ? { id: transaction.bankAccount.id, name: transaction.bankAccount.name }
+        ? { id: transaction.bankAccount.id, name: transaction.bankAccount.name, kind: transaction.bankAccount.kind }
         : null,
       creditCard: transaction.creditCard
         ? { id: transaction.creditCard.id, name: transaction.creditCard.name }
@@ -258,8 +275,13 @@ export async function DELETE(
         .where(eq(transactions.id, id));
       await db.delete(investmentOperations).where(eq(investmentOperations.id, opId));
     }
-    await db.delete(transactions).where(eq(transactions.id, id));
-    return NextResponse.json({ success: true });
+    // Lançamento de amortização: excluir devolve as parcelas ao contador do financiamento.
+    const installmentsRestored = await db.transaction(async (trx) => {
+      const restored = await revertAmortizationOf(trx, id);
+      await trx.delete(transactions).where(eq(transactions.id, id));
+      return restored;
+    });
+    return NextResponse.json({ success: true, installmentsRestored });
   } catch (error) {
     console.error("DELETE /api/transactions/[id]:", error);
     return NextResponse.json(

@@ -7,6 +7,8 @@ import { z } from "zod";
 const updateBankAccountSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   institution: z.string().max(100).optional().nullable(),
+  kind: z.enum(["CORRENTE", "BENEFICIO"]).optional(),
+  initialBalance: z.number().min(0).max(9_999_999).optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().min(0).optional(),
 });
@@ -29,6 +31,9 @@ export async function PATCH(
     const data: Record<string, unknown> = {};
     if (parsed.data.name !== undefined) data.name = parsed.data.name.trim();
     if (parsed.data.institution !== undefined) data.institution = parsed.data.institution?.trim() ?? null;
+    if (parsed.data.kind !== undefined) data.kind = parsed.data.kind;
+    if (parsed.data.initialBalance !== undefined) data.initialBalance = parsed.data.initialBalance;
+    if (parsed.data.kind === "CORRENTE") data.initialBalance = 0;
     if (parsed.data.isActive !== undefined) data.isActive = parsed.data.isActive;
     if (parsed.data.sortOrder !== undefined) data.sortOrder = parsed.data.sortOrder;
 

@@ -16,6 +16,7 @@ import {
   investmentOperations,
   investments,
   months,
+  recurrenceAmortizations,
   transactions,
   vaults,
   vaultSnapshots,
@@ -112,4 +113,11 @@ export const investmentOperationsRelations = relations(investmentOperations, ({ 
 
 export const dividendRecordsRelations = relations(dividendRecords, ({ one }) => ({
   investment: one(investments, { fields: [dividendRecords.investmentId], references: [investments.id] }),
+}));
+
+export const recurrenceAmortizationsRelations = relations(recurrenceAmortizations, ({ one }) => ({
+  transaction: one(transactions, {
+    fields: [recurrenceAmortizations.transactionId],
+    references: [transactions.id],
+  }),
 }));

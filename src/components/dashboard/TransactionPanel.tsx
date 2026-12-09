@@ -9,6 +9,7 @@ interface TransactionPanelProps {
   transactions: TransactionWithCategory[];
   onEditRealizado: (id: string, value: number | null) => void;
   onAntecipar?: (transaction: TransactionWithCategory) => void;
+  onAmortizar?: (transaction: TransactionWithCategory) => void;
   onConciliar?: (id: string) => void;
   onDesconciliar?: (id: string) => void;
   onDelete?: (id: string) => void;
@@ -24,6 +25,7 @@ export function TransactionPanel({
   transactions,
   onEditRealizado,
   onAntecipar,
+  onAmortizar,
   onConciliar,
   onDesconciliar,
   onDelete,
@@ -89,6 +91,7 @@ export function TransactionPanel({
                       transaction={t}
                       onEditRealizado={onEditRealizado}
                       onAntecipar={onAntecipar}
+                      onAmortizar={onAmortizar}
                       onConciliar={onConciliar}
                       onDesconciliar={onDesconciliar}
                       onDelete={onDelete}

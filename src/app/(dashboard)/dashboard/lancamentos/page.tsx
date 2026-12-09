@@ -10,6 +10,8 @@ import { TransactionPanel } from "@/components/dashboard/TransactionPanel";
 import { AddTransactionModal } from "@/components/dashboard/AddTransactionModal";
 import { AddInvestmentTransactionModal } from "@/components/dashboard/AddInvestmentTransactionModal";
 import { AnteciparModal } from "@/components/dashboard/AnteciparModal";
+import { AmortizarModal } from "@/components/dashboard/AmortizarModal";
+import { benefitTotals, isBenefitAccount } from "@/lib/benefit";
 import { VaultCard } from "@/components/ui/VaultCard";
 
 interface Category {
@@ -17,6 +19,16 @@ interface Category {
   name: string;
   color: string;
   defaultType: string;
+}
+
+interface BenefitAccountBalance {
+  id: string;
+  name: string;
+  institution: string | null;
+  isActive: boolean;
+  credited: number;
+  spent: number;
+  balance: number;
 }
 
 function formatCurrency(value: number) {
@@ -124,6 +136,8 @@ export default function LancamentosPage() {
   const [addAsReceita, setAddAsReceita] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<TransactionWithCategory | null>(null);
   const [anteciparTransaction, setAnteciparTransaction] = useState<TransactionWithCategory | null>(null);
+  const [amortizarTransaction, setAmortizarTransaction] = useState<TransactionWithCategory | null>(null);
+  const [benefits, setBenefits] = useState<BenefitAccountBalance[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -150,6 +164,24 @@ export default function LancamentosPage() {
     if (!res.ok) return [];
     return res.json() as Promise<VaultWithBalance[]>;
   }, []);
+
+  const fetchBenefits = useCallback(async (monthId: string) => {
+    const res = await fetch(`/api/bank-accounts/benefits?monthId=${monthId}`, { cache: "no-store" });
+    if (!res.ok) return [];
+    return res.json() as Promise<BenefitAccountBalance[]>;
+  }, []);
+
+  // Saldo dos benefícios acompanha qualquer mudança nos lançamentos do mês.
+  const monthIdForBenefits = monthData?.id;
+  const monthTransactions = monthData?.transactions;
+  useEffect(() => {
+    if (!monthIdForBenefits) return;
+    let cancelled = false;
+    fetchBenefits(monthIdForBenefits).then((b) => {
+      if (!cancelled) setBenefits(b);
+    });
+    return () => { cancelled = true; };
+  }, [monthIdForBenefits, monthTransactions, fetchBenefits]);
 
   const fetchCategories = useCallback(async () => {
     const res = await fetch("/api/categories?archived=true");
@@ -295,6 +327,10 @@ export default function LancamentosPage() {
 
     const res = await fetch(url, { method: "DELETE" });
     if (!res.ok) return;
+    const deleted = (await res.json().catch(() => ({}))) as { installmentsRestored?: number };
+    if ((deleted.installmentsRestored ?? 0) > 0) {
+      toast.info(`Amortização desfeita: ${deleted.installmentsRestored} parcela(s) voltaram ao financiamento.`);
+    }
     const updated = await fetchMonth(ctxMonth.id);
     if (updated) setMonthData(updated);
     fetchVaults(ctxMonth.id).then(setVaults);
@@ -443,7 +479,11 @@ export default function LancamentosPage() {
       : totalReceitaPrevisto;
   // displayTotalPrevisto já contém cada lançamento uma vez (realizado ?? previsto);
   // subtrair de novo o realizado/lançado contava a mesma despesa duas vezes.
-  const displaySaldoProjetado = displayTotalReceitaPrevisto - displayTotalPrevisto;
+  // Benefício: o que sobra dele não é caixa. Com previsão ativa, a média das categorias
+  // já conta com esse gasto (ex.: alimentação), então a sobra não é descontada de novo.
+  const beneficioDoMes = useMemo(() => benefitTotals(month?.transactions ?? []), [month]);
+  const sobraBeneficio = usePrevisao ? 0 : Math.max(beneficioDoMes.net, 0);
+  const displaySaldoProjetado = displayTotalReceitaPrevisto - displayTotalPrevisto - sobraBeneficio;
 
   const diferenca = totalLancadoNaoConciliado;
 
@@ -466,7 +506,8 @@ export default function LancamentosPage() {
       const previsto = !isConc ? total : 0;
       const src = (t.source as string) ?? "CONTA_CORRENTE";
       if (src === "CONTA_CORRENTE" && t.bankAccount) {
-        addToMap(contaMap, t.bankAccount.name, conciliado, previsto);
+        const label = isBenefitAccount(t.bankAccount) ? "Benefício" : "Conta";
+        addToMap(contaMap, `${label}: ${t.bankAccount.name}`, conciliado, previsto);
       } else if (src === "CARTAO_CREDITO" && t.creditCard) {
         addToMap(cartaoMap, t.creditCard.name, conciliado, previsto);
       } else if (src === "DINHEIRO") {
@@ -614,6 +655,9 @@ export default function LancamentosPage() {
             <p className={`text-base font-semibold tabular-nums ${displaySaldoProjetado >= 0 ? "text-green-400" : "text-destructive"}`}>
               {formatCurrency(displaySaldoProjetado)}
             </p>
+            {sobraBeneficio > 0 && (
+              <p className="text-[10px] text-muted-foreground">sem {formatCurrency(sobraBeneficio)} de benefício</p>
+            )}
           </div>
         </div>
         {((porConta.length > 0 || porCartao.length > 0 || dinheiro.conciliado > 0 || dinheiro.previsto > 0) || (usePrevisao && previsaoAjustadaPorCategoria.length > 0) || receitasPorConta.length > 0) && (
@@ -649,7 +693,7 @@ export default function LancamentosPage() {
                   {porConta.map(({ name, conciliado, previsto }) => (
                     <div key={name} className="flex flex-col gap-0.5">
                       <div className="flex justify-between items-center gap-2">
-                        <span className="text-muted-foreground truncate">Conta: {name}</span>
+                        <span className="text-muted-foreground truncate">{name}</span>
                         <span className="font-medium text-foreground tabular-nums shrink-0">
                           {formatCurrency(conciliado + previsto)}
                         </span>
@@ -724,6 +768,43 @@ export default function LancamentosPage() {
         )}
       </div>
 
+      {month && benefits.filter((b) => b.isActive || b.balance !== 0 || b.credited !== 0 || b.spent !== 0).length > 0 && (
+        <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 shrink-0">
+          {benefits
+            .filter((b) => b.isActive || b.balance !== 0 || b.credited !== 0 || b.spent !== 0)
+            .map((b) => (
+              <div key={b.id} className="rounded-xl border border-border bg-surface p-4">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <p className="text-sm font-semibold text-foreground truncate">
+                    {b.name}
+                    <span className="ml-2 text-[10px] font-normal px-1.5 py-0.5 rounded bg-amber-200 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
+                      benefício
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery(searchQuery === b.name ? "" : b.name)}
+                    className="text-xs text-primary hover:underline shrink-0"
+                  >
+                    {searchQuery === b.name ? "Ver todos" : "Ver lançamentos"}
+                  </button>
+                </div>
+                <p className={`text-xl font-semibold tabular-nums ${b.balance >= 0 ? "text-foreground" : "text-destructive"}`}>
+                  {formatCurrency(b.balance)}
+                </p>
+                <p className="text-xs text-muted-foreground">saldo ao fim do mês</p>
+                <div className="mt-2 flex justify-between text-xs text-muted-foreground tabular-nums">
+                  <span>Crédito do mês: <span className="text-green-400">{formatCurrency(b.credited)}</span></span>
+                  <span>Gasto: <span className="text-foreground">{formatCurrency(b.spent)}</span></span>
+                </div>
+                {b.credited === 0 && (
+                  <p className="mt-1 text-xs text-amber-500">Crédito deste mês ainda não lançado.</p>
+                )}
+              </div>
+            ))}
+        </div>
+      )}
+
       <div className="mb-3 shrink-0">
         <input
           type="text"
@@ -754,6 +835,7 @@ export default function LancamentosPage() {
           transactions={filterBySearch(variaveis, searchQuery)}
           onEditRealizado={handleEditRealizado}
           onAntecipar={setAnteciparTransaction}
+          onAmortizar={setAmortizarTransaction}
           onConciliar={handleConciliar}
           onDesconciliar={handleDesconciliar}
           onDelete={handleDelete}
@@ -767,6 +849,7 @@ export default function LancamentosPage() {
           transactions={filterBySearch([...parcelas, ...recorrentes], searchQuery)}
           onEditRealizado={handleEditRealizado}
           onAntecipar={setAnteciparTransaction}
+          onAmortizar={setAmortizarTransaction}
           onConciliar={handleConciliar}
           onDesconciliar={handleDesconciliar}
           onDelete={handleDelete}
@@ -781,6 +864,7 @@ export default function LancamentosPage() {
             transactions={filterBySearch(previstos, searchQuery)}
             onEditRealizado={handleEditRealizado}
             onAntecipar={setAnteciparTransaction}
+          onAmortizar={setAmortizarTransaction}
             onConciliar={handleConciliar}
             onDesconciliar={handleDesconciliar}
             onDelete={handleDelete}
@@ -820,6 +904,15 @@ export default function LancamentosPage() {
         <AnteciparModal
           transaction={anteciparTransaction}
           onClose={() => setAnteciparTransaction(null)}
+          onSuccess={handleAnteciparSuccess}
+          formatCurrency={formatCurrency}
+        />
+      )}
+      {amortizarTransaction && month && (
+        <AmortizarModal
+          transaction={amortizarTransaction}
+          categories={categories}
+          onClose={() => setAmortizarTransaction(null)}
           onSuccess={handleAnteciparSuccess}
           formatCurrency={formatCurrency}
         />

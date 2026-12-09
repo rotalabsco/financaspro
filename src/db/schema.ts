@@ -15,6 +15,7 @@ export const categorySystemRole = pgEnum("CategorySystemRole", ['RECEITA_PADRAO'
 export const dividendType = pgEnum("DividendType", ['DIVIDEND', 'JCP', 'RENDIMENTO'])
 export const investmentAssetType = pgEnum("InvestmentAssetType", ['RENDA_FIXA', 'POUPANCA_CAIXINHA', 'ACOES', 'FII', 'ETF', 'BITCOIN', 'USDC', 'OUTROS'])
 export const investmentOperationType = pgEnum("InvestmentOperationType", ['BUY', 'SELL', 'SUBSCRIPTION', 'BONUS', 'DIVIDEND'])
+export const bankAccountKind = pgEnum("BankAccountKind", ['CORRENTE', 'BENEFICIO'])
 export const monthStatus = pgEnum("MonthStatus", ['RASCUNHO', 'ATIVO', 'FECHADO'])
 export const rentabilidadeType = pgEnum("RentabilidadeType", ['PRE_FIXADO', 'POS_FIXADO'])
 export const swapFeeCurrency = pgEnum("SwapFeeCurrency", ['FROM', 'TO'])
@@ -51,6 +52,10 @@ export const bankAccounts = pgTable("bank_accounts", {
 	id: text().primaryKey().$defaultFn(() => randomUUID()),
 	name: text().notNull(),
 	institution: varchar({ length: 100 }),
+	// BENEFICIO: cartão de benefício (vale-alimentação etc.). Saldo próprio, fora do caixa.
+	kind: bankAccountKind().default('CORRENTE').notNull(),
+	// Saldo que a conta de benefício já tinha antes do primeiro lançamento no app.
+	initialBalance: numeric("initial_balance", { mode: "number", precision: 12, scale:  2 }).default(sql`'0'`).notNull(),
 	isActive: boolean("is_active").default(true).notNull(),
 	sortOrder: integer("sort_order").default(0).notNull(),
 	createdAt: timestamp("created_at", { precision: 3, mode: "date" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -334,6 +339,33 @@ export const transactions = pgTable("transactions", {
 			columns: [table.monthId],
 			foreignColumns: [months.id],
 			name: "transactions_month_id_fkey"
+		}).onUpdate("cascade").onDelete("cascade"),
+]);
+
+/**
+ * Amortização extra de um financiamento (série RECORRENTE com contador de parcelas):
+ * paga-se um valor avulso e o banco abate do saldo devedor, tirando parcelas do fim.
+ * A despesa do valor pago é um lançamento normal (`transactionId`); aqui fica o histórico.
+ * Excluir esse lançamento desfaz a amortização (a rota devolve as parcelas ao contador).
+ */
+export const recurrenceAmortizations = pgTable("recurrence_amortizations", {
+	id: text().primaryKey().$defaultFn(() => randomUUID()),
+	recurrenceGroupId: text("recurrence_group_id").notNull(),
+	transactionId: text("transaction_id").notNull(),
+	paidAt: date("paid_at", { mode: "date" }).notNull(),
+	amount: numeric({ mode: "number", precision: 12, scale:  2 }).notNull(),
+	installmentsRemoved: integer("installments_removed").notNull(),
+	installmentTotalBefore: integer("installment_total_before").notNull(),
+	installmentTotalAfter: integer("installment_total_after").notNull(),
+	installmentAmountBefore: numeric("installment_amount_before", { mode: "number", precision: 12, scale:  2 }).notNull(),
+	installmentAmountAfter: numeric("installment_amount_after", { mode: "number", precision: 12, scale:  2 }),
+	createdAt: timestamp("created_at", { precision: 3, mode: "date" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+	index("recurrence_amortizations_group_idx").using("btree", table.recurrenceGroupId.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.transactionId],
+			foreignColumns: [transactions.id],
+			name: "recurrence_amortizations_transaction_id_fkey"
 		}).onUpdate("cascade").onDelete("cascade"),
 ]);
 

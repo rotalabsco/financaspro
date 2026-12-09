@@ -1,14 +1,31 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { parseCurrencyBR } from "@/lib/currency";
+
+type AccountKind = "CORRENTE" | "BENEFICIO";
 
 interface BankAccount {
   id: string;
   name: string;
   institution?: string | null;
+  kind: AccountKind;
+  initialBalance: number;
   isActive: boolean;
   sortOrder: number;
 }
+
+interface BenefitBalance {
+  id: string;
+  credited: number;
+  spent: number;
+  balance: number;
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+}
+
 
 function BankAccountFormModal({
   account,
@@ -21,6 +38,10 @@ function BankAccountFormModal({
 }) {
   const [name, setName] = useState(account?.name ?? "");
   const [institution, setInstitution] = useState(account?.institution ?? "");
+  const [kind, setKind] = useState<AccountKind>(account?.kind ?? "CORRENTE");
+  const [initialBalance, setInitialBalance] = useState(
+    account && account.initialBalance > 0 ? account.initialBalance.toFixed(2).replace(".", ",") : ""
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,6 +49,8 @@ function BankAccountFormModal({
     if (account) {
       setName(account.name);
       setInstitution(account.institution ?? "");
+      setKind(account.kind ?? "CORRENTE");
+      setInitialBalance(account.initialBalance > 0 ? account.initialBalance.toFixed(2).replace(".", ",") : "");
     }
   }, [account]);
 
@@ -49,6 +72,8 @@ function BankAccountFormModal({
         body: JSON.stringify({
           name: name.trim(),
           institution: institution.trim() || null,
+          kind,
+          initialBalance: kind === "BENEFICIO" ? parseCurrencyBR(initialBalance) || 0 : 0,
         }),
       });
       const data = await res.json();
@@ -73,7 +98,7 @@ function BankAccountFormModal({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-lg font-semibold text-foreground mb-4">
-          {account ? "Editar Conta" : "Nova Conta Bancária"}
+          {account ? "Editar Conta" : "Nova Conta"}
         </h2>
         {error && (
           <p className="mb-4 text-sm text-destructive">{error}</p>
@@ -100,6 +125,39 @@ function BankAccountFormModal({
               placeholder="Ex: Nubank, Itaú"
             />
           </div>
+          <div>
+            <label className="block label-style mb-1">Tipo</label>
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as AccountKind)}
+              className="w-full px-3 py-2 rounded-lg bg-background border border-border text-foreground"
+            >
+              <option value="CORRENTE">Conta bancária</option>
+              <option value="BENEFICIO">Cartão de benefício (VA, VR, Caju...)</option>
+            </select>
+            {kind === "BENEFICIO" && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Lance o crédito mensal como receita nesta conta e os gastos como despesa nela. O saldo é
+                acompanhado à parte e não entra no saldo bancário do fechamento.
+              </p>
+            )}
+          </div>
+          {kind === "BENEFICIO" && (
+            <div>
+              <label className="block label-style mb-1">Saldo inicial (R$, opcional)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={initialBalance}
+                onChange={(e) => setInitialBalance(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-background border border-border text-foreground font-mono-nums"
+                placeholder="0,00"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                O que já havia no cartão antes do primeiro lançamento feito aqui.
+              </p>
+            </div>
+          )}
           <div className="flex gap-2 pt-2">
             <button
               type="submit"
@@ -122,19 +180,20 @@ function BankAccountFormModal({
   );
 }
 
-interface BankAccount {
-  id: string;
-  name: string;
-  institution?: string | null;
-  isActive: boolean;
-  sortOrder: number;
-}
 
 export default function ContasPage() {
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingAccount, setEditingAccount] = useState<BankAccount | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [balances, setBalances] = useState<Record<string, BenefitBalance>>({});
+
+  const fetchBalances = useCallback(async () => {
+    const res = await fetch("/api/bank-accounts/benefits", { cache: "no-store" });
+    if (!res.ok) return {};
+    const list = (await res.json()) as BenefitBalance[];
+    return Object.fromEntries(list.map((b) => [b.id, b]));
+  }, []);
 
   const fetchAccounts = useCallback(async () => {
     const res = await fetch("/api/bank-accounts?inactive=true");
@@ -147,14 +206,16 @@ export default function ContasPage() {
       setAccounts(data);
       setLoading(false);
     });
-  }, [fetchAccounts]);
+    fetchBalances().then(setBalances);
+  }, [fetchAccounts, fetchBalances]);
 
   const handleSuccess = useCallback(async () => {
     const data = await fetchAccounts();
     setAccounts(data);
     setShowAddModal(false);
     setEditingAccount(null);
-  }, [fetchAccounts]);
+    setBalances(await fetchBalances());
+  }, [fetchAccounts, fetchBalances]);
 
   const handleDelete = async (account: BankAccount) => {
     if (!window.confirm(`Excluir "${account.name}"? Não será possível se houver lançamentos vinculados.`)) return;
@@ -182,7 +243,7 @@ export default function ContasPage() {
     <div className="md:p-4">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl font-semibold text-foreground">
-          Contas Bancárias
+          Contas e Benefícios
         </h1>
         <button
           type="button"
@@ -194,7 +255,8 @@ export default function ContasPage() {
       </div>
 
       <p className="text-sm text-muted-foreground mb-4">
-        Contas usadas para registrar em qual conta a receita foi creditada.
+        Contas onde as receitas entram e de onde as despesas saem. Cartões de benefício (vale-alimentação,
+        Caju...) têm saldo próprio: o crédito do mês menos o que foi gasto neles.
       </p>
 
       <div className="rounded-xl border border-border overflow-x-auto bg-card">
@@ -208,6 +270,8 @@ export default function ContasPage() {
               <tr className="text-left text-xs text-muted-foreground bg-[hsl(var(--surface))] border-b border-border">
                 <th className="py-3 px-4 font-medium">Nome</th>
                 <th className="py-3 px-4 font-medium">Instituição</th>
+                <th className="py-3 px-4 font-medium">Tipo</th>
+                <th className="py-3 px-4 font-medium text-right">Saldo no mês atual</th>
                 <th className="py-3 px-4 font-medium">Status</th>
                 <th className="py-3 px-4 w-24"></th>
               </tr>
@@ -222,6 +286,23 @@ export default function ContasPage() {
                 >
                   <td className="py-3 px-4 font-medium text-foreground">{a.name}</td>
                   <td className="py-3 px-4 text-muted-foreground">{a.institution ?? "—"}</td>
+                  <td className="py-3 px-4 text-muted-foreground">
+                    {a.kind === "BENEFICIO" ? "Benefício" : "Conta bancária"}
+                  </td>
+                  <td className="py-3 px-4 text-right tabular-nums">
+                    {a.kind === "BENEFICIO" && balances[a.id] ? (
+                      <div>
+                        <span className={balances[a.id].balance >= 0 ? "text-foreground font-medium" : "text-destructive font-medium"}>
+                          {formatCurrency(balances[a.id].balance)}
+                        </span>
+                        <p className="text-xs text-muted-foreground whitespace-nowrap">
+                          +{formatCurrency(balances[a.id].credited)} · −{formatCurrency(balances[a.id].spent)}
+                        </p>
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
                   <td className="py-3 px-4">
                     <span
                       className={`text-xs px-2 py-1 rounded ${

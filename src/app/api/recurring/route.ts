@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, transactions } from "@/db/schema";
+import { categories, recurrenceAmortizations, transactions } from "@/db/schema";
+import { summarizeAmortizations, type AmortizationSummary } from "@/lib/amortization";
 import { getSession } from "@/lib/session";
 import {
   backfillRecurrenceGroupIds,
@@ -53,6 +54,10 @@ export async function GET() {
       lastMonth: string;
       lastAmount: number;
       sampleTransactionId: string;
+      /** Contador de financiamento (parcela do último mês / total), quando existe. */
+      installmentCurrent: number | null;
+      installmentTotal: number | null;
+      amortization: AmortizationSummary | null;
     };
 
     const map = new Map<string, SeriesAcc>();
@@ -62,6 +67,11 @@ export async function GET() {
       if (!groupId) continue;
       const mk = monthKey(row.month.year, row.month.month);
       const amount = effectiveRecurringAmount(row);
+      const hasCounter = row.installmentTotal != null && row.installmentTotal > 1;
+      const counter = {
+        installmentCurrent: hasCounter ? row.installmentCurrent : null,
+        installmentTotal: hasCounter ? row.installmentTotal : null,
+      };
       const existing = map.get(groupId);
       if (!existing) {
         map.set(groupId, {
@@ -78,6 +88,8 @@ export async function GET() {
           lastMonth: mk,
           lastAmount: amount,
           sampleTransactionId: row.id,
+          ...counter,
+          amortization: null,
         });
         continue;
       }
@@ -87,10 +99,21 @@ export async function GET() {
         existing.lastMonth = mk;
         existing.lastAmount = amount;
         existing.sampleTransactionId = row.id;
+        Object.assign(existing, counter);
       }
       if (row.recurrenceEndsAtMonth) {
         existing.recurrenceEndsAtMonth = row.recurrenceEndsAtMonth;
       }
+    }
+
+    const amortizations = await db.select().from(recurrenceAmortizations);
+    const byGroup = new Map<string, typeof amortizations>();
+    for (const a of amortizations) {
+      byGroup.set(a.recurrenceGroupId, [...(byGroup.get(a.recurrenceGroupId) ?? []), a]);
+    }
+    for (const [groupId, list] of Array.from(byGroup.entries())) {
+      const s = map.get(groupId);
+      if (s) s.amortization = summarizeAmortizations(list);
     }
 
     const series = Array.from(map.values()).sort((a, b) =>

@@ -29,7 +29,7 @@ export interface TransactionWithCategory {
     icon: string;
     isReceita?: boolean;
   };
-  bankAccount?: { id: string; name: string } | null;
+  bankAccount?: { id: string; name: string; kind?: string } | null;
   creditCard?: { id: string; name: string } | null;
   investment?: { id: string; name: string; ticker: string } | null;
 }

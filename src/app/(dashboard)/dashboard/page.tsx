@@ -10,7 +10,8 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useMonth } from "@/contexts/MonthContext";
-import type { MonthData, TransactionWithCategory } from "@/lib/types";
+import type { MonthData } from "@/lib/types";
+import { benefitTotals } from "@/lib/benefit";
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("pt-BR", {
@@ -127,7 +128,11 @@ export default function DashboardPage() {
       return s + real - reemb;
     }, 0);
 
-  const saldo = receitaTotal - despesaTotal;
+  // Benefício (vale-alimentação etc.) conta em receitas e despesas, mas o que sobra dele
+  // não é caixa: fica fora do saldo.
+  const beneficio = benefitTotals(transactions, (t) => (t.amountRealizado ?? 0) - (t.amountReembolso ?? 0));
+  const temBeneficio = beneficio.credited !== 0 || beneficio.spent !== 0;
+  const saldo = receitaTotal - despesaTotal - beneficio.net;
   const conciliados = transactions.filter((t) => t.isConciliado).length;
   const pendentes = transactions.filter(
     (t) => t.amountRealizado != null && !t.isConciliado
@@ -181,6 +186,11 @@ export default function DashboardPage() {
           >
             {formatCurrency(saldo)}
           </p>
+          {temBeneficio && (
+            <p className="text-xs text-muted-foreground mt-1">
+              Sem benefício ({formatCurrency(beneficio.net)} de saldo próprio)
+            </p>
+          )}
         </div>
         <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
           <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
