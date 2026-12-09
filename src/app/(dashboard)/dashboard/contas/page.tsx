@@ -11,6 +11,7 @@ interface BankAccount {
   institution?: string | null;
   kind: AccountKind;
   initialBalance: number;
+  balanceStartMonth: string | null;
   isActive: boolean;
   sortOrder: number;
 }
@@ -20,6 +21,16 @@ interface BenefitBalance {
   credited: number;
   spent: number;
   balance: number;
+}
+
+function currentMonthInput(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonth(key: string): string {
+  const [y, m] = key.split("-");
+  return `${m}/${y}`;
 }
 
 function formatCurrency(value: number) {
@@ -42,6 +53,8 @@ function BankAccountFormModal({
   const [initialBalance, setInitialBalance] = useState(
     account && account.initialBalance > 0 ? account.initialBalance.toFixed(2).replace(".", ",") : ""
   );
+  // Conta nova de benefício começa a contar no mês corrente; numa já existente, vale o que está salvo.
+  const [startMonth, setStartMonth] = useState(account ? account.balanceStartMonth ?? "" : currentMonthInput());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +64,7 @@ function BankAccountFormModal({
       setInstitution(account.institution ?? "");
       setKind(account.kind ?? "CORRENTE");
       setInitialBalance(account.initialBalance > 0 ? account.initialBalance.toFixed(2).replace(".", ",") : "");
+      setStartMonth(account.balanceStartMonth ?? "");
     }
   }, [account]);
 
@@ -74,6 +88,7 @@ function BankAccountFormModal({
           institution: institution.trim() || null,
           kind,
           initialBalance: kind === "BENEFICIO" ? parseCurrencyBR(initialBalance) || 0 : 0,
+          balanceStartMonth: kind === "BENEFICIO" && startMonth ? startMonth : null,
         }),
       });
       const data = await res.json();
@@ -143,18 +158,30 @@ function BankAccountFormModal({
             )}
           </div>
           {kind === "BENEFICIO" && (
-            <div>
-              <label className="block label-style mb-1">Saldo inicial (R$, opcional)</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-background border border-border text-foreground font-mono-nums"
-                placeholder="0,00"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                O que já havia no cartão antes do primeiro lançamento feito aqui.
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block label-style mb-1">Contar a partir de</label>
+                <input
+                  type="month"
+                  value={startMonth}
+                  onChange={(e) => setStartMonth(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block label-style mb-1">Saldo inicial (R$)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={initialBalance}
+                  onChange={(e) => setInitialBalance(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border text-foreground font-mono-nums"
+                  placeholder="0,00"
+                />
+              </div>
+              <p className="col-span-2 text-xs text-muted-foreground -mt-1">
+                Saldo inicial é o que havia no cartão antes do mês escolhido (ex.: a sobra de novembro, contando
+                a partir de dezembro). Lançamentos de meses anteriores não entram no saldo. Sem mês, contam todos.
               </p>
             </div>
           )}
@@ -288,6 +315,11 @@ export default function ContasPage() {
                   <td className="py-3 px-4 text-muted-foreground">{a.institution ?? "—"}</td>
                   <td className="py-3 px-4 text-muted-foreground">
                     {a.kind === "BENEFICIO" ? "Benefício" : "Conta bancária"}
+                    {a.kind === "BENEFICIO" && a.balanceStartMonth && (
+                      <p className="text-xs whitespace-nowrap">
+                        {formatCurrency(a.initialBalance)} antes de {formatMonth(a.balanceStartMonth)}
+                      </p>
+                    )}
                   </td>
                   <td className="py-3 px-4 text-right tabular-nums">
                     {a.kind === "BENEFICIO" && balances[a.id] ? (

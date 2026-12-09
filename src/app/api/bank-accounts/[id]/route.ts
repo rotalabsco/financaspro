@@ -9,6 +9,7 @@ const updateBankAccountSchema = z.object({
   institution: z.string().max(100).optional().nullable(),
   kind: z.enum(["CORRENTE", "BENEFICIO"]).optional(),
   initialBalance: z.number().min(0).max(9_999_999).optional(),
+  balanceStartMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().nullable(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().min(0).optional(),
 });
@@ -33,7 +34,11 @@ export async function PATCH(
     if (parsed.data.institution !== undefined) data.institution = parsed.data.institution?.trim() ?? null;
     if (parsed.data.kind !== undefined) data.kind = parsed.data.kind;
     if (parsed.data.initialBalance !== undefined) data.initialBalance = parsed.data.initialBalance;
-    if (parsed.data.kind === "CORRENTE") data.initialBalance = 0;
+    if (parsed.data.balanceStartMonth !== undefined) data.balanceStartMonth = parsed.data.balanceStartMonth;
+    if (parsed.data.kind === "CORRENTE") {
+      data.initialBalance = 0;
+      data.balanceStartMonth = null;
+    }
     if (parsed.data.isActive !== undefined) data.isActive = parsed.data.isActive;
     if (parsed.data.sortOrder !== undefined) data.sortOrder = parsed.data.sortOrder;
 

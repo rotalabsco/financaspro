@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 /**
  * Contas de benefício com o movimento do mês e o saldo acumulado até ele.
  * `?monthId=` escolhe o mês; sem ele, o mês corrente.
- * Saldo = saldo inicial + créditos − gastos de todos os meses até o escolhido.
+ * Saldo = saldo inicial + créditos − gastos dos meses até o escolhido, contando a partir
+ * do mês inicial da conta (`balanceStartMonth`), quando definido.
  */
 export async function GET(request: NextRequest) {
   const session = await getSession();
@@ -63,6 +64,7 @@ export async function GET(request: NextRequest) {
         if (r.bankAccountId !== account.id) continue;
         const key = monthKey(r.year, r.month);
         if (key > refKey) continue;
+        if (account.balanceStartMonth && key < account.balanceStartMonth) continue;
         const value = (r.amountRealizado ?? r.amountPrevisto) - (r.amountReembolso ?? 0);
         balance += r.isReceita ? value : -value;
         if (key === refKey) {
@@ -76,6 +78,7 @@ export async function GET(request: NextRequest) {
         institution: account.institution,
         isActive: account.isActive,
         initialBalance: account.initialBalance,
+        balanceStartMonth: account.balanceStartMonth,
         year: ref.year,
         month: ref.month,
         credited: round2(credited),
