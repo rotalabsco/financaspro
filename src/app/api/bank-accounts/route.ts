@@ -9,6 +9,7 @@ const createBankAccountSchema = z.object({
   institution: z.string().max(100).optional().nullable(),
   kind: z.enum(["CORRENTE", "BENEFICIO"]).optional(),
   initialBalance: z.number().min(0).max(9_999_999).optional(),
+  balanceStartMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().nullable(),
 });
 
 export async function GET(request: NextRequest) {
@@ -49,6 +50,7 @@ export async function POST(request: NextRequest) {
         institution: parsed.data.institution?.trim() || null,
         kind: parsed.data.kind ?? "CORRENTE",
         initialBalance: parsed.data.kind === "BENEFICIO" ? parsed.data.initialBalance ?? 0 : 0,
+        balanceStartMonth: parsed.data.kind === "BENEFICIO" ? parsed.data.balanceStartMonth ?? null : null,
         sortOrder: total,
       })
       .returning();

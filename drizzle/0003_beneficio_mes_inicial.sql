@@ -1,0 +1,1 @@
+ALTER TABLE "bank_accounts" ADD COLUMN "balance_start_month" text;

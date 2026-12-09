@@ -56,6 +56,9 @@ export const bankAccounts = pgTable("bank_accounts", {
 	kind: bankAccountKind().default('CORRENTE').notNull(),
 	// Saldo que a conta de benefício já tinha antes do primeiro lançamento no app.
 	initialBalance: numeric("initial_balance", { mode: "number", precision: 12, scale:  2 }).default(sql`'0'`).notNull(),
+	// Mês (AAAA-MM) a partir do qual os lançamentos contam no saldo do benefício; o saldo
+	// inicial é o que havia antes dele. Sem valor, contam todos os meses.
+	balanceStartMonth: text("balance_start_month"),
 	isActive: boolean("is_active").default(true).notNull(),
 	sortOrder: integer("sort_order").default(0).notNull(),
 	createdAt: timestamp("created_at", { precision: 3, mode: "date" }).default(sql`CURRENT_TIMESTAMP`).notNull(),
