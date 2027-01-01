@@ -814,7 +814,8 @@ export default function LancamentosPage() {
                     {b.hasFixedCredit ? "Crédito fixo deste mês ainda não lançado." : "Crédito deste mês ainda não lançado."}
                   </p>
                 )}
-                {(
+                {/* Conta inativa não aparece na lista do modal: sem atalho de crédito. */}
+                {b.isActive && (
                   <button
                     type="button"
                     onClick={() => {
