@@ -38,6 +38,10 @@ interface AddTransactionModalProps {
   monthNum?: number;
   transaction?: TransactionWithCategory | null;
   isReceita?: boolean;
+  /** Receita nova já com esta conta escolhida (ex.: crédito extra num cartão de benefício). */
+  defaultBankAccountId?: string;
+  /** Título do modal para um lançamento novo. */
+  title?: string;
   onClose: () => void;
   onSuccess: () => void;
   formatCurrency: (value: number) => string;
@@ -74,6 +78,8 @@ export function AddTransactionModal({
   monthNum,
   transaction: transactionToEdit,
   isReceita = false,
+  defaultBankAccountId,
+  title,
   onClose,
   onSuccess,
   formatCurrency,
@@ -85,7 +91,7 @@ export function AddTransactionModal({
   );
   const [bankAccountsList, setBankAccountsList] = useState<BankAccount[]>(bankAccounts);
   const [creditCardsList, setCreditCardsList] = useState<CreditCard[]>([]);
-  const [bankAccountId, setBankAccountId] = useState(bankAccounts[0]?.id ?? "");
+  const [bankAccountId, setBankAccountId] = useState(defaultBankAccountId ?? bankAccounts[0]?.id ?? "");
   const [creditCardId, setCreditCardId] = useState("");
   const [type, setType] = useState<"A_VISTA" | "RECORRENTE" | "PARCELADO">("A_VISTA");
   const [source, setSource] = useState<TransactionSource>("CARTAO_CREDITO");
@@ -95,7 +101,7 @@ export function AddTransactionModal({
   const [installmentCurrent, setInstallmentCurrent] = useState("");
   const [installmentTotal, setInstallmentTotal] = useState("");
   const [investmentDate, setInvestmentDate] = useState("");
-  const [continuarLancando, setContinuarLancando] = useState(true);
+  const [continuarLancando, setContinuarLancando] = useState(!defaultBankAccountId);
 
   const resetForm = () => {
     setDescription("");
@@ -293,7 +299,7 @@ export function AddTransactionModal({
       <div className="card-surface w-full max-w-md p-6 mx-4">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-foreground">
-            {isEdit ? "Editar Lançamento" : "Novo Lançamento"}
+            {isEdit ? "Editar Lançamento" : title ?? "Novo Lançamento"}
           </h2>
           <button
             type="button"
@@ -317,7 +323,7 @@ export function AddTransactionModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-background border border-border text-foreground"
-              placeholder="Ex: Mercado, Aluguel..."
+              placeholder={isReceita ? "Ex: Salário, Bônus, Crédito extra..." : "Ex: Mercado, Aluguel..."}
               required
             />
           </div>

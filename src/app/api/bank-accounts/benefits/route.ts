@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
  * `?monthId=` escolhe o mês; sem ele, o mês corrente.
  * Saldo = saldo inicial + créditos − gastos dos meses até o escolhido, contando a partir
  * do mês inicial da conta (`balanceStartMonth`), quando definido.
+ * O crédito do mês vem separado em fixo (receita RECORRENTE) e extra (as demais).
  */
 export async function GET(request: NextRequest) {
   const session = await getSession();
@@ -43,6 +44,7 @@ export async function GET(request: NextRequest) {
         amountRealizado: transactions.amountRealizado,
         amountReembolso: transactions.amountReembolso,
         isReceita: categories.isReceita,
+        type: transactions.type,
         year: months.year,
         month: months.month,
       })
@@ -58,17 +60,24 @@ export async function GET(request: NextRequest) {
 
     const result = accounts.map((account) => {
       let balance = account.initialBalance;
-      let credited = 0;
+      let creditedFixed = 0;
+      let creditedExtra = 0;
       let spent = 0;
+      // A conta tem crédito fixo (série recorrente) em algum mês: é o que o aviso de
+      // "crédito ainda não lançado" espera encontrar.
+      let hasFixedCredit = false;
       for (const r of rows) {
         if (r.bankAccountId !== account.id) continue;
         const key = monthKey(r.year, r.month);
+        const isFixedCredit = Boolean(r.isReceita) && r.type === "RECORRENTE";
+        if (isFixedCredit) hasFixedCredit = true;
         if (key > refKey) continue;
         if (account.balanceStartMonth && key < account.balanceStartMonth) continue;
         const value = (r.amountRealizado ?? r.amountPrevisto) - (r.amountReembolso ?? 0);
         balance += r.isReceita ? value : -value;
         if (key === refKey) {
-          if (r.isReceita) credited += value;
+          if (isFixedCredit) creditedFixed += value;
+          else if (r.isReceita) creditedExtra += value;
           else spent += value;
         }
       }
@@ -81,7 +90,10 @@ export async function GET(request: NextRequest) {
         balanceStartMonth: account.balanceStartMonth,
         year: ref.year,
         month: ref.month,
-        credited: round2(credited),
+        credited: round2(creditedFixed + creditedExtra),
+        creditedFixed: round2(creditedFixed),
+        creditedExtra: round2(creditedExtra),
+        hasFixedCredit,
         spent: round2(spent),
         balance: round2(balance),
       };
