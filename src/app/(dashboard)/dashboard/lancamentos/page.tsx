@@ -27,6 +27,9 @@ interface BenefitAccountBalance {
   institution: string | null;
   isActive: boolean;
   credited: number;
+  creditedFixed: number;
+  creditedExtra: number;
+  hasFixedCredit: boolean;
   spent: number;
   balance: number;
 }
@@ -134,6 +137,8 @@ export default function LancamentosPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showInvestmentModal, setShowInvestmentModal] = useState(false);
   const [addAsReceita, setAddAsReceita] = useState(false);
+  // Crédito extra num cartão de benefício: abre a receita já nessa conta.
+  const [creditBenefit, setCreditBenefit] = useState<{ id: string; name: string } | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<TransactionWithCategory | null>(null);
   const [anteciparTransaction, setAnteciparTransaction] = useState<TransactionWithCategory | null>(null);
   const [amortizarTransaction, setAmortizarTransaction] = useState<TransactionWithCategory | null>(null);
@@ -586,6 +591,7 @@ export default function LancamentosPage() {
             type="button"
             onClick={() => {
               setShowAddModal(true);
+              setCreditBenefit(null);
               setAddAsReceita(false);
             }}
             className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90"
@@ -596,6 +602,7 @@ export default function LancamentosPage() {
             type="button"
             onClick={() => {
               setShowAddModal(true);
+              setCreditBenefit(null);
               setAddAsReceita(true);
             }}
             className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700"
@@ -797,8 +804,29 @@ export default function LancamentosPage() {
                   <span>Crédito do mês: <span className="text-green-400">{formatCurrency(b.credited)}</span></span>
                   <span>Gasto: <span className="text-foreground">{formatCurrency(b.spent)}</span></span>
                 </div>
-                {b.credited === 0 && (
-                  <p className="mt-1 text-xs text-amber-500">Crédito deste mês ainda não lançado.</p>
+                {b.creditedExtra !== 0 && (
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    Fixo {formatCurrency(b.creditedFixed)} + extra {formatCurrency(b.creditedExtra)}
+                  </p>
+                )}
+                {(b.hasFixedCredit ? b.creditedFixed === 0 : b.credited === 0) && (
+                  <p className="mt-1 text-xs text-amber-500">
+                    {b.hasFixedCredit ? "Crédito fixo deste mês ainda não lançado." : "Crédito deste mês ainda não lançado."}
+                  </p>
+                )}
+                {(
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreditBenefit({ id: b.id, name: b.name });
+                      setAddAsReceita(true);
+                      setShowAddModal(true);
+                    }}
+                    className="mt-2 text-xs px-2 py-1 rounded border border-green-600/50 text-green-600 dark:text-green-400 hover:bg-green-600/10"
+                    title="Crédito além do valor fixo do mês (bônus, extra). Entra só neste mês."
+                  >
+                    + Crédito
+                  </button>
                 )}
               </div>
             ))}
@@ -933,8 +961,11 @@ export default function LancamentosPage() {
           monthNum={month.month}
           transaction={editingTransaction}
           isReceita={editingTransaction ? !!editingTransaction.category?.isReceita : addAsReceita}
+          defaultBankAccountId={editingTransaction ? undefined : creditBenefit?.id}
+          title={creditBenefit ? `Crédito extra — ${creditBenefit.name}` : undefined}
           onClose={() => {
             setShowAddModal(false);
+            setCreditBenefit(null);
             setEditingTransaction(null);
           }}
           onSuccess={handleAddSuccess}
